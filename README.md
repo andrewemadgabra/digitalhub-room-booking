@@ -60,7 +60,7 @@ npm run build
 
 Run `python3 tests/smoke.py http://localhost:8080` against a disposable Compose database. It exercises validation, interval boundaries, different rooms, simultaneous requests, result ordering and cancellation through HTTP.
 
-GitHub Actions builds and starts the production container with SQL Server, runs both test suites and publishes the verified main-branch image to GitHub Container Registry tagged with its full commit SHA.
+GitHub Actions builds and starts the production container with SQL Server, runs both test suites and gates the Site4Now deployment on the test results.
 
 ## Site4Now deployment
 

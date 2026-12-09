@@ -38,15 +38,6 @@ jobs:
           curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 2 http://localhost:8080/health
           curl --fail --silent --show-error http://localhost:8080/ | grep -q '<app-root>'
           python3 tests/smoke.py http://localhost:8080
-      - name: Save the verified image
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        run: docker save room-booking:local | gzip > room-booking.tar.gz
-      - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        with:
-          name: verified-image
-          path: room-booking.tar.gz
-          retention-days: 2
       - name: Print service logs on failure
         if: failure()
         run: |
@@ -56,31 +47,9 @@ jobs:
         run: |
           if [ -n "${MSSQL_SA_PASSWORD:-}" ]; then docker compose down --volumes; fi
 
-  publish:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: verify
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: verified-image
-      - name: Publish verified image to GHCR
-        env:
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          image="ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_SHA}"
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker load --input room-booking.tar.gz
-          docker tag room-booking:local "$image"
-          docker push "$image"
-
   deploy:
-    if: vars.SITE4NOW_DEPLOY_ENABLED == 'true'
-    needs: publish
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.SITE4NOW_DEPLOY_ENABLED == 'true'
+    needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: production
