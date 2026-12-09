@@ -1,0 +1,76 @@
+<header class="masthead">
+  <div class="wrap">
+    <h1>Meeting rooms</h1>
+    <p>Office hours · 08:00–20:00 Cairo time</p>
+  </div>
+</header>
+
+<main class="wrap workspace">
+  <nav aria-label="Meeting rooms">
+    <h2>Rooms</h2>
+    @if (roomsLoading()) { <p role="status">Loading rooms…</p> }
+    @if (roomsError()) {
+      <p class="error" role="alert">{{ roomsError() }}</p>
+      <button type="button" (click)="loadRooms()">Retry</button>
+    }
+    @for (item of rooms(); track item.id) {
+      <button type="button" class="room" [attr.aria-pressed]="room()?.id === item.id"
+        [disabled]="mutating()" (click)="selectRoom(item)">
+        <strong>{{ item.name }}</strong>
+        <span>{{ item.capacity }} seats · Floor {{ item.floor }}</span>
+      </button>
+    } @empty {
+      @if (!roomsLoading() && !roomsError()) { <p>No meeting rooms available.</p> }
+    }
+  </nav>
+
+  @if (room(); as selected) {
+    <div class="content">
+      <section class="panel" aria-labelledby="schedule-title">
+        <div class="schedule-header">
+          <h2 id="schedule-title">{{ selected.name }} schedule</h2>
+          <label>Schedule date
+            <input type="date" required [value]="date()" [disabled]="mutating()"
+              (change)="selectDate($any($event.target).value)">
+          </label>
+        </div>
+        @if (!date()) {
+          <p>Select a date to view the schedule.</p>
+        } @else if (scheduleLoading()) {
+          <p role="status">Loading schedule…</p>
+        } @else if (scheduleError()) {
+          <p class="error" role="alert">{{ scheduleError() }}</p>
+          <button type="button" (click)="reloadSchedule()">Retry</button>
+        } @else {
+          <ul class="bookings">
+            @for (booking of bookings(); track booking.id) {
+              <li>
+                <span class="slot">{{ booking.startTime.slice(11, 16) }}–{{ booking.endTime.slice(11, 16) }}</span>
+                <div><strong>{{ booking.title }}</strong><span>{{ booking.bookedBy }}</span></div>
+                <button type="button" class="cancel" [disabled]="mutating()"
+                  [attr.aria-label]="'Cancel ' + booking.title" (click)="cancel(booking)">Cancel</button>
+              </li>
+            } @empty {
+              <li class="empty">No bookings for this date.</li>
+            }
+          </ul>
+        }
+      </section>
+
+      <section class="panel" aria-labelledby="booking-title">
+        <h2 id="booking-title">Book {{ selected.name }}</h2>
+        <p class="feedback" role="status">{{ notice() }}</p>
+        @if (actionError()) { <p class="error" role="alert">{{ actionError() }}</p> }
+        <form [formGroup]="form" (ngSubmit)="reserve()" novalidate>
+          <fieldset [disabled]="mutating() || !date()">
+            <label>Meeting title <input formControlName="title" maxlength="120" required></label>
+            <label>Booked by <input formControlName="bookedBy" maxlength="120" required placeholder="Name or email"></label>
+            <label>Start time <input type="time" formControlName="start" required></label>
+            <label>End time <input type="time" formControlName="end" required></label>
+            <button class="primary" type="submit">{{ mutating() ? 'Please wait…' : 'Confirm booking' }}</button>
+          </fieldset>
+        </form>
+      </section>
+    </div>
+  }
+</main>
