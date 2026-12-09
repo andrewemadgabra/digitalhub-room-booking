@@ -64,17 +64,16 @@ GitHub Actions builds and starts the production container with SQL Server, runs 
 
 ## Site4Now deployment
 
-Enable Web Deploy for your Windows website in the SmarterASP.NET control panel. The site's Web Deploy settings provide the IIS application name, endpoint and login. The SQL Server host is separate from the website endpoint.
+Use an FTPS account scoped to the Windows site's directory. The FTP host, public website URL and SQL Server host are separate endpoints.
 
 Set these GitHub Actions variables for the repository or the `production` environment:
 
 | Variable | Value |
 | --- | --- |
-| `SITE4NOW_WEBDEPLOY_ENDPOINT` | HTTPS Web Deploy service URL from the hosting panel |
-| `SITE4NOW_WEBDEPLOY_SITE` | IIS site or application name from the Web Deploy profile |
-| `SITE4NOW_SITE_URL` | Public HTTPS application URL |
+| `SITE4NOW_FTPS_HOST` | FTP server name shown in the hosting panel |
+| `SITE4NOW_SITE_URL` | Public HTTPS application URL for the health check |
 
-In the `production` environment, add `SITE4NOW_WEBDEPLOY_USERNAME`, `SITE4NOW_WEBDEPLOY_PASSWORD` and `SITE4NOW_SQL_CONNECTION` as secrets. Set the repository variable `SITE4NOW_DEPLOY_ENABLED=true` when the target is ready, then run **CI and delivery** on `main`. After tests pass, the deploy job builds IIS publish output, supplies the SQL connection on the runner, deploys and checks the public health endpoint.
+In the `production` environment, add `SITE4NOW_FTPS_USERNAME`, `SITE4NOW_FTPS_PASSWORD` and `SITE4NOW_SQL_CONNECTION` as secrets. Set the repository variable `SITE4NOW_DEPLOY_ENABLED=true` when the target is ready, then run **CI and delivery** on `main`. After tests pass, the deploy job builds IIS output, supplies the SQL connection on the runner, uploads the app over encrypted FTP and checks the public health endpoint if configured.
 
 ## Scope and next steps
 

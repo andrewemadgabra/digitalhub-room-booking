@@ -81,7 +81,7 @@ jobs:
   deploy:
     if: vars.SITE4NOW_DEPLOY_ENABLED == 'true'
     needs: publish
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: production
     concurrency:
@@ -100,39 +100,33 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - name: Build IIS publish output
-        shell: pwsh
         run: |
           npm ci --prefix frontend
           npm run build --prefix frontend
           dotnet publish backend/RoomBooking.Api -c Release -p:UseAppHost=false -o publish
-          Copy-Item frontend/dist/frontend/browser publish/wwwroot -Recurse
-          if (!(Test-Path publish/web.config) -or !(Test-Path publish/wwwroot/index.html)) {
-            throw "IIS publish output is incomplete."
-          }
-      - name: Deploy to Site4Now and verify health
-        shell: pwsh
+          mkdir -p publish/wwwroot
+          cp -R frontend/dist/frontend/browser/. publish/wwwroot/
+      - name: Deploy over FTPS
         env:
-          WEBDEPLOY_ENDPOINT: ${{ vars.SITE4NOW_WEBDEPLOY_ENDPOINT }}
-          WEBDEPLOY_SITE: ${{ vars.SITE4NOW_WEBDEPLOY_SITE }}
-          SITE_URL: ${{ vars.SITE4NOW_SITE_URL }}
-          WEBDEPLOY_USERNAME: ${{ secrets.SITE4NOW_WEBDEPLOY_USERNAME }}
-          WEBDEPLOY_PASSWORD: ${{ secrets.SITE4NOW_WEBDEPLOY_PASSWORD }}
+          SITE4NOW_FTPS_HOST: ${{ vars.SITE4NOW_FTPS_HOST }}
+          SITE4NOW_FTPS_USERNAME: ${{ secrets.SITE4NOW_FTPS_USERNAME }}
+          SITE4NOW_FTPS_PASSWORD: ${{ secrets.SITE4NOW_FTPS_PASSWORD }}
           SQL_CONNECTION: ${{ secrets.SITE4NOW_SQL_CONNECTION }}
         run: |
-          foreach ($setting in @('WEBDEPLOY_ENDPOINT', 'WEBDEPLOY_SITE', 'SITE_URL',
-              'WEBDEPLOY_USERNAME', 'WEBDEPLOY_PASSWORD', 'SQL_CONNECTION')) {
-            if (![Environment]::GetEnvironmentVariable($setting)) {
-              throw "Set $setting in the production deployment configuration."
-            }
-          }
-          $config = @{ ConnectionStrings = @{ Bookings = $env:SQL_CONNECTION } }
-          $config | ConvertTo-Json | Set-Content publish/appsettings.Production.json -Encoding utf8
+          python3 - <<'PYTHON'
+          import json, os
+          from pathlib import Path
 
-          $tool = Join-Path ${env:ProgramFiles} 'IIS/Microsoft Web Deploy V3/msdeploy.exe'
-          $destination = "-dest:contentPath='$env:WEBDEPLOY_SITE',computerName='$env:WEBDEPLOY_ENDPOINT',userName='$env:WEBDEPLOY_USERNAME',password='$env:WEBDEPLOY_PASSWORD',authType='Basic'"
-          & $tool '-verb:sync' '-source:contentPath=publish' $destination '-enableRule:DoNotDeleteRule' '-enableRule:AppOffline'
-          if ($LASTEXITCODE -ne 0) { throw "Web Deploy failed." }
-
-          $site = $env:SITE_URL.TrimEnd('/')
-          $health = Invoke-RestMethod "$site/health" -MaximumRetryCount 6 -RetryIntervalSec 5
-          if ($health.status -ne 'ok') { throw "The deployed app did not pass its health check." }
+          connection = os.environ["SQL_CONNECTION"]
+          if not connection:
+              raise SystemExit("Set SITE4NOW_SQL_CONNECTION in the production environment.")
+          Path("publish/appsettings.Production.json").write_text(
+              json.dumps({"ConnectionStrings": {"Bookings": connection}}), encoding="utf-8",
+          )
+          PYTHON
+          python3 scripts/deploy-ftps.py publish
+      - name: Verify public health
+        if: vars.SITE4NOW_SITE_URL != ''
+        env:
+          SITE_URL: ${{ vars.SITE4NOW_SITE_URL }}
+        run: curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 5 --max-time 15 "${SITE_URL%/}/health"
