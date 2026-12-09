@@ -1,0 +1,12 @@
+.git
+.github
+.env
+**/appsettings.Local.json
+**/appsettings.Development.json
+**/appsettings.Production.json
+**/node_modules
+**/.angular
+**/dist
+**/bin
+**/obj
+.DS_Store

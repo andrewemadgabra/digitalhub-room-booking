@@ -7,3 +7,5 @@
 *.db-*
 .DS_Store
 .env
+**/appsettings.Local.json
+**/appsettings.Production.json
