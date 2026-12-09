@@ -1,3 +1,5 @@
+using System.Data;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using RoomBooking.Api.Data;
 
@@ -26,10 +28,9 @@ public sealed class BookingService(BookingDb db, TimeProvider clock, TimeZoneInf
         var end = request.EndTime.GetValueOrDefault();
         ValidateTimes(start, end);
 
-        // SQLite reserves the writer when the non-deferred transaction starts,
-        // serializing this check and insert across connections and processes.
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         await RequireRoom(request.RoomId, ct);
+        await LockRoom(request.RoomId, ct);
 
         if (await db.Bookings.AnyAsync(b =>
             b.RoomId == request.RoomId && b.StartTime < end && start < b.EndTime, ct))
@@ -55,6 +56,23 @@ public sealed class BookingService(BookingDb db, TimeProvider clock, TimeZoneInf
     {
         if (await db.Bookings.Where(b => b.Id == id).ExecuteDeleteAsync(ct) == 0)
             throw new BookingException(404, "Booking not found.");
+    }
+
+    private async Task LockRoom(int roomId, CancellationToken ct)
+    {
+        // The lock belongs to the SQL transaction and is shared by all API instances.
+        var result = new SqlParameter("result", SqlDbType.Int) { Direction = ParameterDirection.Output };
+        var resource = $"room-booking:{roomId}";
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            EXEC {result} = sys.sp_getapplock
+                @Resource = {resource},
+                @LockMode = 'Exclusive',
+                @LockOwner = 'Transaction',
+                @LockTimeout = 10000;
+            """, ct);
+
+        if ((int)result.Value < 0)
+            throw new BookingException(503, "The room is busy. Try booking again.");
     }
 
     private async Task RequireRoom(int id, CancellationToken ct)

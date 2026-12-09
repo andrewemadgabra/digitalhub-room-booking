@@ -8,8 +8,10 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();
 builder.Services.AddSwaggerGen();
 builder.Services.AddProblemDetails();
-builder.Services.AddDbContext<BookingDb>(options => options.UseSqlite(
-    builder.Configuration.GetConnectionString("Bookings") ?? "Data Source=bookings.db;Default Timeout=10"));
+var connectionString = builder.Configuration.GetConnectionString("Bookings");
+if (string.IsNullOrWhiteSpace(connectionString))
+    throw new InvalidOperationException("Configure ConnectionStrings:Bookings before starting the API.");
+builder.Services.AddDbContext<BookingDb>(options => options.UseSqlServer(connectionString));
 builder.Services.AddScoped<BookingService>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(TimeZoneInfo.FindSystemTimeZoneById("Africa/Cairo"));
