@@ -5,12 +5,23 @@ namespace RoomBooking.Api.Bookings;
 
 public sealed record RoomResponse(int Id, string Name, int Capacity, int Floor);
 
-public sealed record CreateBooking(
-    [property: Range(1, int.MaxValue)] int RoomId,
-    [property: Required, StringLength(120)] string Title,
-    [property: Required, StringLength(120)] string BookedBy,
-    [property: Required] DateTime? StartTime,
-    [property: Required] DateTime? EndTime);
+public sealed class CreateBooking
+{
+    [Range(1, int.MaxValue)]
+    public int RoomId { get; init; }
+
+    [Required, StringLength(120)]
+    public string Title { get; init; } = string.Empty;
+
+    [Required, StringLength(120)]
+    public string BookedBy { get; init; } = string.Empty;
+
+    [Required]
+    public DateTime? StartTime { get; init; }
+
+    [Required]
+    public DateTime? EndTime { get; init; }
+}
 
 public sealed record BookingResponse(
     int Id, int RoomId, string Title, string BookedBy,
