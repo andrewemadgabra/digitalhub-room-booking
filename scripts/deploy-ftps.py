@@ -45,7 +45,11 @@ def deploy(directory):
         relative = file.relative_to(directory).as_posix()
         ftps(relative, "--ftp-create-dirs", "--upload-file", str(file))
 
-    files = sorted(file for file in directory.rglob("*") if file.is_file())
+    def is_iis_file(file):
+        parts = file.relative_to(directory).parts
+        return file.is_file() and (parts[0] != "runtimes" or parts[1].startswith("win"))
+
+    files = sorted(file for file in directory.rglob("*") if is_iis_file(file))
     # Make directory creation deterministic before parallel transfers.
     directories = {file.parent for file in files if file.parent != directory}
     for folder in sorted(directories):
