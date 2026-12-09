@@ -62,7 +62,19 @@ Run `python3 tests/smoke.py http://localhost:8080` against a disposable Compose 
 
 GitHub Actions builds and starts the production container with SQL Server, runs both test suites and publishes the verified main-branch image to GitHub Container Registry tagged with its full commit SHA.
 
-The optional hosted deployment uses a Git-backed Render Docker web service. Set the root Dockerfile and health path `/health`, configure `ConnectionStrings__Bookings` with a reachable SQL Server database, and disable Render's automatic deploys. In GitHub, set the repository variable `RENDER_DEPLOY_ENABLED=true` and put the Render Deploy Hook URL in the `production` environment secret `RENDER_DEPLOY_HOOK`. The workflow requests deployment of the verified commit. Render reports rollout status in its dashboard.
+## Site4Now deployment
+
+Enable Web Deploy for your Windows website in the SmarterASP.NET control panel. The site's Web Deploy settings provide the IIS application name, endpoint and login. The SQL Server host is separate from the website endpoint.
+
+Set these GitHub Actions variables for the repository or the `production` environment:
+
+| Variable | Value |
+| --- | --- |
+| `SITE4NOW_WEBDEPLOY_ENDPOINT` | HTTPS Web Deploy service URL from the hosting panel |
+| `SITE4NOW_WEBDEPLOY_SITE` | IIS site or application name from the Web Deploy profile |
+| `SITE4NOW_SITE_URL` | Public HTTPS application URL |
+
+In the `production` environment, add `SITE4NOW_WEBDEPLOY_USERNAME`, `SITE4NOW_WEBDEPLOY_PASSWORD` and `SITE4NOW_SQL_CONNECTION` as secrets. Set the repository variable `SITE4NOW_DEPLOY_ENABLED=true` when the target is ready, then run **CI and delivery** on `main`. After tests pass, the deploy job builds IIS publish output, supplies the SQL connection on the runner, deploys and checks the public health endpoint.
 
 ## Scope and next steps
 
