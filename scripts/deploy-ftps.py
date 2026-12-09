@@ -1,58 +1,62 @@
 """Upload an IIS publish directory through the site's scoped FTPS account."""
 
-import io
-import os
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-import ssl
+import os
+import subprocess
 import sys
-from ftplib import FTP_TLS, error_perm
-
-
-def ensure_directory(session, directory, created):
-    if directory in created:
-        return
-    try:
-        session.mkd(directory)
-    except error_perm:
-        original = session.pwd()
-        session.cwd(directory)
-        session.cwd(original)
-    created.add(directory)
+from urllib.parse import quote
 
 
 def deploy(directory):
     host = os.environ["SITE4NOW_FTPS_HOST"]
-    user = os.environ["SITE4NOW_FTPS_USERNAME"]
+    username = os.environ["SITE4NOW_FTPS_USERNAME"]
     password = os.environ["SITE4NOW_FTPS_PASSWORD"]
     if not (directory / "web.config").is_file() or not (directory / "wwwroot/index.html").is_file():
         raise SystemExit("The IIS publish directory is incomplete.")
 
-    context = ssl.create_default_context()
-    with FTP_TLS(context=context, timeout=60) as session:
-        session.connect(host)
-        session.login(user, password)
-        session.prot_p()
-        existing = {Path(name).name for name in session.nlst()}
-        if not ("RoomBooking.Api.dll" in existing or existing <= {"index.html", "index.hosting-default.html"}):
-            raise SystemExit("The FTP root contains another site. Check the scoped FTP account.")
+    credential = f"{username}:{password}".replace("\\", "\\\\").replace('"', '\\"')
+    config = f'user = "{credential}"\n'.encode()
 
-        session.storbinary("STOR app_offline.htm", io.BytesIO(b"Meeting rooms will be back shortly."))
-        if "RoomBooking.Api.dll" not in existing and "index.html" in existing:
-            session.rename("index.html", "index.hosting-default.html")
+    def ftps(path="", *args):
+        return subprocess.run(
+            ["curl", "--ssl-reqd", "--silent", "--show-error", "--fail",
+             "--connect-timeout", "15", "--max-time", "120", "--config", "-",
+             *args, f"ftp://{host}/{quote(path, safe='/')}"],
+            input=config, stdout=subprocess.PIPE, check=True,
+        ).stdout
 
-        created = {""}
-        count = 0
-        for file in sorted(directory.rglob("*")):
-            if not file.is_file():
-                continue
-            relative = file.relative_to(directory)
-            for parent in reversed(relative.parents):
-                ensure_directory(session, parent.as_posix() if parent.parts else "", created)
-            with file.open("rb") as content:
-                session.storbinary(f"STOR {relative.as_posix()}", content)
-            count += 1
-        session.delete("app_offline.htm")
-        print(f"Uploaded {count} files over FTPS.")
+    existing = set(ftps("", "--list-only").decode().splitlines())
+    placeholder = {"index.html", "index.hosting-default.html", "app_offline.htm"}
+    if not ("RoomBooking.Api.dll" in existing or existing <= placeholder):
+        raise SystemExit("The FTP root contains another site. Check the scoped FTP account.")
+
+    offline = directory / "app_offline.htm"
+    offline.write_text("Meeting rooms will be back shortly.", encoding="utf-8")
+    try:
+        ftps("app_offline.htm", "--upload-file", str(offline))
+    finally:
+        offline.unlink(missing_ok=True)
+
+    if "RoomBooking.Api.dll" not in existing and "index.html" in existing:
+        ftps("", "--list-only", "--quote", "RNFR index.html", "--quote", "RNTO index.hosting-default.html")
+
+    def upload(file):
+        relative = file.relative_to(directory).as_posix()
+        ftps(relative, "--ftp-create-dirs", "--upload-file", str(file))
+
+    files = sorted(file for file in directory.rglob("*") if file.is_file())
+    # Make directory creation deterministic before parallel transfers.
+    directories = {file.parent for file in files if file.parent != directory}
+    for folder in sorted(directories):
+        relative = folder.relative_to(directory).as_posix()
+        ftps(f"{relative}/", "--ftp-create-dirs", "--list-only")
+
+    with ThreadPoolExecutor(max_workers=4) as workers:
+        list(workers.map(upload, files))
+
+    ftps("", "--list-only", "--quote", "DELE app_offline.htm")
+    print(f"Uploaded {len(files)} files over FTPS.")
 
 
 if __name__ == "__main__":
